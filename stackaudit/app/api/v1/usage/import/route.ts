@@ -145,6 +145,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Import could not access the local database. Check the database and retry.' }, { status: 503 });
     }
     console.error('Usage CSV import failed:', error instanceof Error ? error.message : 'Unknown error');
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'CSV import failed.' }, { status: 400 });
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }

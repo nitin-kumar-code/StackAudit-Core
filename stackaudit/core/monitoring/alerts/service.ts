@@ -64,6 +64,7 @@ export class AlertService {
         .from('alerts')
         .select('last_notified_severity')
         .eq('id', alertId)
+        .eq('organization_id', config.organizationId)
         .single();
 
       const lastNotifiedLevel = alertRow?.last_notified_severity
@@ -84,13 +85,18 @@ export class AlertService {
   }
 
   /** Auto-resolve an alert when the anomaly no longer fires. */
-  async resolveAlert(fingerprint: string): Promise<boolean> {
-    const { data, error } = await this.supabase
+  async resolveAlert(fingerprint: string, organizationId?: string): Promise<boolean> {
+    let query = this.supabase
       .from('alerts')
       .update({ status: 'RESOLVED' })
       .eq('fingerprint', fingerprint)
-      .in('status', ['OPEN', 'ACKNOWLEDGED'])
-      .select('id');
+      .in('status', ['OPEN', 'ACKNOWLEDGED']);
+
+    if (organizationId) {
+      query = query.eq('organization_id', organizationId);
+    }
+
+    const { data, error } = await query.select('id');
 
     if (error) console.error(`Failed to resolve alert ${fingerprint}:`, error);
     return !!(data && data.length > 0);
@@ -128,7 +134,8 @@ export class AlertService {
       await this.supabase
         .from('alerts')
         .update({ notification_attempts: (alert.notification_attempts || 0) + 1 })
-        .eq('id', alert.id);
+        .eq('id', alert.id)
+        .eq('organization_id', config.organizationId);
 
       // Build a finding-like payload from the alert + its linked finding
       const finding = alert.audit_findings;
@@ -158,7 +165,8 @@ export class AlertService {
             await this.supabase
               .from('alerts')
               .update({ last_notification_error: errorMsg })
-              .eq('id', alert.id);
+              .eq('id', alert.id)
+              .eq('organization_id', config.organizationId);
           }
         }
       }
@@ -171,7 +179,8 @@ export class AlertService {
             last_notified_severity: alert.severity,
             last_notification_error: null
           })
-          .eq('id', alert.id);
+          .eq('id', alert.id)
+          .eq('organization_id', config.organizationId);
         succeeded++;
       }
     }
@@ -214,7 +223,8 @@ export class AlertService {
         await this.supabase
           .from('alerts')
           .update({ last_notification_error: errorMsg })
-          .eq('id', alertId);
+          .eq('id', alertId)
+          .eq('organization_id', config.organizationId);
       }
     }
 
@@ -226,7 +236,8 @@ export class AlertService {
           last_notified_severity: finding.severity,
           last_notification_error: null
         })
-        .eq('id', alertId);
+        .eq('id', alertId)
+        .eq('organization_id', config.organizationId);
     }
 
     return allSuccess;

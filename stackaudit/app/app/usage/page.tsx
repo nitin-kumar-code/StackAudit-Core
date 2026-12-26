@@ -19,7 +19,9 @@ function formatCurrency(value: string | null) {
   if (value === null) return 'Unavailable';
   try {
     const amount = new Big(value);
-    const fixed = amount.abs().toFixed(Math.max(2, amount.dp()));
+    const absAmount = amount.abs();
+    const [, existingFraction = ''] = absAmount.toFixed().split('.');
+    const fixed = absAmount.toFixed(Math.max(2, existingFraction.length));
     const [integer, fraction] = fixed.split('.');
     const groupedInteger = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return `${amount.lt(0) ? '-' : ''}$${groupedInteger}.${fraction}`;

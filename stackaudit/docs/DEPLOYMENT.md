@@ -119,6 +119,8 @@ Attempting to set `STACKAUDIT_DEPLOYMENT_MODE=public`, `saas`, `multi-tenant`, o
 | `SUPABASE_SERVICE_ROLE_KEY` | `string` | Secret key string | *(none)* | Server-only privileged service key. Must never be exposed to browser bundles. | **Yes** |
 | `CRON_SECRET` | `string` | High-entropy string | *(none)* | Shared secret for internal maintenance endpoints (`/api/v1/internal/*`). | Optional |
 | `WEBHOOK_ENCRYPTION_KEY` | `string` | 64 hex characters (32 bytes) | *(none)* | AES-256-GCM encryption key for webhook secrets. | Optional |
+| `STACKAUDIT_OPERATOR_TOKEN` | `string` | High-entropy string | *(none)* | Optional operator secret token for securing API routes. If set, requires `Bearer <token>`. | Optional |
+| `STACKAUDIT_ALLOW_UNAUTHENTICATED_OPERATOR` | `string` | `true`, `false` | `false` | Required to permit unauthenticated operator access in `private-network` mode when no operator token is set. | Optional |
 | `HOST` / `HOSTNAME` | `string` | `127.0.0.1`, `localhost` | `127.0.0.1` | Network interface to bind. Wildcard `0.0.0.0` is blocked in `local` mode. | No |
 
 ---

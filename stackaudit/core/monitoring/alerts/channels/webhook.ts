@@ -4,7 +4,7 @@ import dns from 'dns/promises';
 import net from 'net';
 import { URL } from 'url';
 import { Agent } from 'undici';
-import { decryptSecret } from '../../../../lib/crypto';
+import { decryptSecret, hasEncryptionKey } from '../../../../lib/crypto';
 
 export function isPrivateIPv4(ip: string): boolean {
   if (!ip) return true;
@@ -205,6 +205,15 @@ export class WebhookChannel implements NotificationChannel {
 
   async send(payload: NotificationPayload, config: { url: string; secret?: string }): Promise<void> {
     if (!config.url) throw new Error('Webhook URL is required');
+
+    if (config.secret) {
+      const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+      if (!hasEncryptionKey() && !isTest) {
+        throw new Error(
+          'Cannot deliver webhook with signature: WEBHOOK_ENCRYPTION_KEY must be configured as a 64-character hex key before delivering webhooks with secrets.'
+        );
+      }
+    }
 
     // A2: Validate URL and retrieve pinned destination IP to prevent SSRF and DNS rebinding (TOCTOU)
     const { pinnedIp, family } = await validateWebhookUrl(config.url);

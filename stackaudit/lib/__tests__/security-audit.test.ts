@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import crypto from 'crypto';
 import dns from 'dns/promises';
-import { isPrivateIP, validateWebhookUrl } from '../../core/monitoring/alerts/channels/webhook';
+import { isPrivateIP, validateWebhookUrl, WebhookChannel } from '../../core/monitoring/alerts/channels/webhook';
 import { encryptSecret, decryptSecret, getEncryptionKey } from '../crypto';
 import { rateLimit, resetRateLimitBuckets } from '../rate-limit';
 
@@ -200,6 +200,94 @@ describe('Security Audit: Authentication and Remote Boundary', () => {
     expect(resolvedOrg).toBe(testWorkspace);
     expect(resolvedOrg).not.toBe(attackerOrg);
   });
+
+  it('rejects unauthenticated requests targeting non-loopback host in local mode', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_DATABASE_MODE', 'local');
+    const req = new Request('http://localhost/api/v1/workloads', {
+      headers: { host: '192.168.1.50:3000' }
+    });
+    await expect(getAuthOrgId(req)).rejects.toThrow(ForbiddenError);
+  });
+
+  it('rejects cross-origin state-mutating requests in local mode', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_DATABASE_MODE', 'local');
+    const req = new Request('http://localhost/api/v1/workloads', {
+      method: 'POST',
+      headers: {
+        host: 'localhost:3000',
+        origin: 'https://evil-attacker-site.com'
+      }
+    });
+    await expect(getAuthOrgId(req)).rejects.toThrow(ForbiddenError);
+  });
+
+  it('rejects cross-port loopback origin on state-mutating requests in local mode', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_DATABASE_MODE', 'local');
+    const req = new Request('http://localhost:3000/api/v1/workloads', {
+      method: 'POST',
+      headers: {
+        host: 'localhost:3000',
+        origin: 'http://localhost:8080'
+      }
+    });
+    await expect(getAuthOrgId(req)).rejects.toThrow(ForbiddenError);
+  });
+
+  it('allows matching loopback origin including port on state-mutating requests in local mode', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_DATABASE_MODE', 'local');
+    const req = new Request('http://localhost:3000/api/v1/workloads', {
+      method: 'POST',
+      headers: {
+        host: 'localhost:3000',
+        origin: 'http://localhost:3000'
+      }
+    });
+    const resolvedOrg = await getAuthOrgId(req);
+    expect(resolvedOrg).toBe(testWorkspace);
+  });
+
+  it('authenticates operator via STACKAUDIT_OPERATOR_TOKEN', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_OPERATOR_TOKEN', 'op-super-secret-token-12345');
+    const req = new Request('http://localhost/api/v1/workloads', {
+      headers: {
+        host: 'localhost:3000',
+        Authorization: 'Bearer op-super-secret-token-12345'
+      }
+    });
+    const resolvedOrg = await getAuthOrgId(req);
+    expect(resolvedOrg).toBe(testWorkspace);
+  });
+
+  it('rejects unauthenticated requests when STACKAUDIT_OPERATOR_TOKEN is set', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'local');
+    vi.stubEnv('STACKAUDIT_OPERATOR_TOKEN', 'op-super-secret-token-12345');
+    const req = new Request('http://localhost/api/v1/workloads', {
+      headers: { host: 'localhost:3000' }
+    });
+    await expect(getAuthOrgId(req)).rejects.toThrow(UnauthorizedError);
+  });
+
+  it('rejects unauthenticated requests in private-network mode without opt-in', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'private-network');
+    vi.stubEnv('STACKAUDIT_ALLOW_PRIVATE_NETWORK', 'true');
+    vi.stubEnv('STACKAUDIT_ALLOW_UNAUTHENTICATED_OPERATOR', 'false');
+    const req = new Request('http://localhost/api/v1/workloads');
+    await expect(getAuthOrgId(req)).rejects.toThrow(UnauthorizedError);
+  });
+
+  it('allows unauthenticated requests in private-network mode when explicitly opted in', async () => {
+    vi.stubEnv('STACKAUDIT_DEPLOYMENT_MODE', 'private-network');
+    vi.stubEnv('STACKAUDIT_ALLOW_PRIVATE_NETWORK', 'true');
+    vi.stubEnv('STACKAUDIT_ALLOW_UNAUTHENTICATED_OPERATOR', 'true');
+    const req = new Request('http://localhost/api/v1/workloads');
+    const resolvedOrg = await getAuthOrgId(req);
+    expect(resolvedOrg).toBe(testWorkspace);
+  });
 });
 
 describe('Security Audit: Webhook Crypto & Secret Key Hygiene', () => {
@@ -234,6 +322,29 @@ describe('Security Audit: Webhook Crypto & Secret Key Hygiene', () => {
     process.env.WEBHOOK_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
     const key = getEncryptionKey();
     expect(key.length).toBe(32);
+  });
+
+  it('fails closed when webhook has secret but encryption key is missing outside test', async () => {
+    const channel = new WebhookChannel();
+    vi.stubEnv('NODE_ENV', 'production');
+    delete process.env.VITEST;
+    delete process.env.WEBHOOK_ENCRYPTION_KEY;
+
+    await expect(
+      channel.send(
+        {
+          event: 'ai_cost_alert',
+          alertId: '1',
+          severity: 'HIGH',
+          category: 'USAGE_SPIKE',
+          title: 'Test',
+          description: 'Desc',
+          evidence: {},
+          timestamp: new Date().toISOString()
+        },
+        { url: 'https://example.com/webhook', secret: 'my-secret' }
+      )
+    ).rejects.toThrow(/WEBHOOK_ENCRYPTION_KEY must be configured/);
   });
 });
 

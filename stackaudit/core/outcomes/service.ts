@@ -98,6 +98,7 @@ export class OutcomeService {
           .from('outcome_events')
           .select('*')
           .eq('workload_id', dto.workloadId)
+          .eq('organization_id', organizationId)
           .eq('idempotency_key', dto.idempotencyKey)
           .single();
           

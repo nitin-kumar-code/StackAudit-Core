@@ -74,7 +74,8 @@ export class MonitoringService {
         alerts_count: alertsCount,
         error_info: errors.length > 0 ? errors.join('\n') : null
       })
-      .eq('id', runId);
+      .eq('id', runId)
+      .eq('organization_id', organizationId);
 
     return runId;
   }
@@ -169,7 +170,7 @@ export class MonitoringService {
             const fingerprint = AlertService.generateFingerprint(
               config.organizationId, config.workloadId, ruleId
             );
-            await this.alertService.resolveAlert(fingerprint);
+            await this.alertService.resolveAlert(fingerprint, config.organizationId);
           }
         }
       } catch (err: unknown) {

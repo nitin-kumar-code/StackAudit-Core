@@ -22,6 +22,8 @@ All environment settings are loaded from `.env.local` in development.
 | `DEMO_DATASET_END` | `ISO Date` | Current UTC midnight | Exclusive end timestamp for the seeded historical interval. | No |
 | `CRON_SECRET` | `string` | *(optional)* | Shared secret for securing internal maintenance endpoints (`/api/v1/internal/*`). Strictly scoped to configured workspace. | No |
 | `WEBHOOK_ENCRYPTION_KEY` | `string` | *(optional)* | 64-hex-character AES-256-GCM encryption key for webhook notification secrets. Required in production/development if webhooks are configured (fails closed if missing). | Conditional |
+| `STACKAUDIT_OPERATOR_TOKEN` | `string` | *(optional)* | Shared secret token for authenticating operator API access. If set, all requests must supply `Authorization: Bearer <STACKAUDIT_OPERATOR_TOKEN>`. | No |
+| `STACKAUDIT_ALLOW_UNAUTHENTICATED_OPERATOR` | `string` | `false` | In `private-network` mode, explicitly allows unauthenticated operator access across the private subnet when no `STACKAUDIT_OPERATOR_TOKEN` is set. | No |
 | `STACKAUDIT_HOST` | `string` | *(none)* | Host address override used by the private network launcher (`npm run dev:private-network` / `npm run start:private-network`). | No |
 
 ---
